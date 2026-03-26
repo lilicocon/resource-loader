@@ -1,0 +1,8 @@
+/.idea/
+/.project
+/.classpath
+/target/
+/.settings/
+/resource-loader-fill/
+/resource-loader.pid
+/resource-loader.log

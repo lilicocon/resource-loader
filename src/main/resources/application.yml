@@ -1,0 +1,20 @@
+server:
+  port: 9090
+  address: 127.0.0.1
+
+loader:
+  target-min: 0.60
+  target-max: 0.80
+  hard-limit: 0.85
+  interval: 5000
+  fill-dir: ./resource-loader-fill
+  cpu-enabled: true
+  mem-enabled: true
+  disk-enabled: true
+  clean-on-shutdown: true
+
+logging:
+  level:
+    com.resourceloader: INFO
+  pattern:
+    console: "%d{HH:mm:ss} %-5level %logger{20} - %msg%n"
