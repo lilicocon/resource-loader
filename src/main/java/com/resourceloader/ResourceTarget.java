@@ -27,6 +27,7 @@ public class ResourceTarget {
         long now = System.currentTimeMillis();
 
         if (now >= nextChangeTime) {
+            // 保持时间到期后，在当前资源边界内重新选择一个新的目标值。
             goal = min + rng.nextDouble() * (max - min);
             nextChangeTime = now + holdDuration();
         }
@@ -40,6 +41,7 @@ public class ResourceTarget {
             current += Math.signum(diff) * maxDriftPerCycle;
         }
 
+        // 叠加轻微高斯噪声，让曲线看起来更接近真实负载。
         double noise = rng.nextGaussian() * 0.003;
         return Math.max(min, Math.min(max, current + noise));
     }

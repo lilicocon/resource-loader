@@ -51,6 +51,7 @@ public class DiskLoader {
     public void adjust(double current, double target, double hardLimit) {
         if (!enabled) return;
         double softLimit = softLimit(hardLimit);
+        // 磁盘使用率已经过高时，优先删除最近写入的填充文件，快速回收空间。
         if (current >= hardLimit) {
             removeLast(filesNeeded(current - softLimit, 2));
             return;
@@ -88,6 +89,7 @@ public class DiskLoader {
         Path tmp = fillDir.resolve(String.format(".fill_%08d.tmp", s));
         boolean completed = false;
         try {
+            // 按 1MB 小块写入，便于长时间写盘过程中反复检查剩余空间。
             byte[] buf = new byte[(int) Math.min(1024 * 1024L, chunkSize)];
             Arrays.fill(buf, (byte) 0xCC);
             try (FileOutputStream out = new FileOutputStream(tmp.toFile())) {
@@ -105,6 +107,7 @@ public class DiskLoader {
                 completed = left == 0 && shouldContinueWriting();
             }
             if (completed) {
+                // 原子改名可以避免未写完整的文件被误认为有效填充文件。
                 Files.move(tmp, f, StandardCopyOption.ATOMIC_MOVE);
                 fillFiles.addLast(f);
             } else {
@@ -240,6 +243,7 @@ public class DiskLoader {
 
     private boolean hasWriteHeadroom() {
         double limit = stopWriteUsage;
+        // 写盘循环中持续复检实时磁盘占用，外部压力升高时也能中途停写。
         return Double.isNaN(limit) || currentDiskUsage() < limit;
     }
 

@@ -33,6 +33,7 @@ public class MemoryLoader {
     public void adjust(double current, double target, double hardLimit, long totalMemKb) {
         if (!enabled) return;
         double softLimit = softLimit(hardLimit);
+        // 超过硬上限后立即释放多个块，以更快恢复安全余量。
         if (current >= hardLimit) {
             release(blocksNeeded(current - softLimit, totalMemKb, 3));
             return;
@@ -67,6 +68,7 @@ public class MemoryLoader {
                     break;
                 }
                 try {
+                    // 使用堆外内存，避免把压力全部推到 Java 堆上，也更贴近真实原生内存占用。
                     ByteBuffer buf = ByteBuffer.allocateDirect(blockSize);
                     for (int j = 0; j < blockSize; j += 4096) {
                         buf.put(j, (byte) 0xAB);
@@ -83,6 +85,7 @@ public class MemoryLoader {
     private void release(int n) {
         synchronized (blockLock) {
             for (int i = 0; i < n; i++) {
+                // pollLast/addLast 可以在无额外索引的情况下保持追加和释放操作原子化。
                 ByteBuffer buf = blocks.pollLast();
                 if (buf == null) break;
                 cleanDirectBuffer(buf);

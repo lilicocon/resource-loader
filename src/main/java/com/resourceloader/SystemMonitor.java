@@ -76,6 +76,7 @@ public class SystemMonitor {
 
             long total = memInfo.totalKb;
             long used = memInfo.usedKb();
+            // 存在 cgroup 限制时，优先使用受限视角，而不是宿主机总内存视角。
             if (cgroupLimit.isPresent() && cgroupUsage.isPresent()) {
                 total = cgroupLimit.getAsLong();
                 used = cgroupUsage.getAsLong();

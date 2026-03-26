@@ -60,10 +60,12 @@ public class CpuLoader implements DisposableBean {
             dutyCycle = 0;
             return;
         }
+        // 一旦达到硬上限，优先立即止增，而不是继续追目标值。
         if (current >= hardLimit) {
             dutyCycle = Math.max(0, dutyCycle * 0.5);
             return;
         }
+        // 预警区提前收缩，避免继续漂移进入硬上限。
         if (current >= hardLimit - WARNING_MARGIN) {
             dutyCycle = Math.max(0, Math.min(dutyCycle * 0.8, dutyCycle - 0.05));
             return;

@@ -2,7 +2,7 @@
 
 ## 1. 项目是什么
 
-`resource-loader` 是一个用于模拟服务器资源占用的 Java 应用。它会持续调节 `CPU`、`内存`、`磁盘` 三类资源，使系统尽量稳定在设定区间，默认目标为 `60% ~ 80%`，硬上限为 `85%`。
+`resource-loader` 是一个用于模拟服务器资源占用的 Java 应用。它会持续调节 `CPU`、`内存`、`磁盘` 三类资源，使系统尽量稳定在设定区间。当前默认值为：`CPU 40% ~ 70%`，`内存 60% ~ 80%`，`磁盘 60% ~ 80%`，默认硬上限为 `85%`。
 
 适用场景：
 
@@ -17,6 +17,7 @@
 - Spring Boot: `3.5.11`
 - 管理地址: `127.0.0.1:9090`
 - 默认填充目录: 项目目录下 `resource-loader-fill/`
+- CPU / 内存 / 磁盘支持分别配置目标区间和硬上限
 
 ## 3. 核心能力
 
@@ -85,12 +86,17 @@
 curl http://127.0.0.1:9090/api/status
 ```
 
-### 修改目标区间
+### 修改目标区间和间隔
 
 ```bash
 curl -X POST http://127.0.0.1:9090/api/config \
   -H 'Content-Type: application/json' \
-  -d '{"targetMin":65,"targetMax":78,"hardLimit":85}'
+  -d '{
+    "intervalMs": 3000,
+    "cpu": {"targetMin":65,"targetMax":78,"hardLimit":85},
+    "memory": {"targetMin":55,"targetMax":70,"hardLimit":80},
+    "disk": {"targetMin":70,"targetMax":82,"hardLimit":86}
+  }'
 ```
 
 ### 开关模块
@@ -137,4 +143,4 @@ curl http://127.0.0.1:9090/api/status
 
 详细说明见同目录下：
 
-- `read.md`
+- `README.md`

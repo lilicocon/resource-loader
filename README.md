@@ -2,7 +2,7 @@
 
 ## 1. 项目定位
 
-`resource-loader` 是一个用于模拟和维持服务器资源占用的 Spring Boot 应用。它会持续调节 `CPU`、`内存`、`磁盘` 三类资源，使整体使用率尽量维持在配置区间内，默认目标区间是 `60% ~ 80%`，硬上限是 `85%`。
+`resource-loader` 是一个用于模拟和维持服务器资源占用的 Spring Boot 应用。它会持续调节 `CPU`、`内存`、`磁盘` 三类资源，使整体使用率尽量维持在配置区间内。当前默认值为：`CPU 40% ~ 70%`，`内存 60% ~ 80%`，`磁盘 60% ~ 80%`，默认硬上限是 `85%`。
 
 这个项目的典型用途不是承载业务，而是：
 
@@ -18,7 +18,7 @@
 - JDK: `17`
 - Spring Boot: `3.5.11`
 - Web 框架: Spring MVC
-- 调度方式: `@Scheduled`
+- 调度方式: 单线程动态控制循环
 - 主要运行环境: Linux / Kylin V10 / ARM 或 x86 均可
 
 ## 3. 项目结构
@@ -77,9 +77,11 @@ CPU、内存、磁盘各自维护一套独立目标，不共用同一个目标�
 
 默认安全边界如下：
 
-- 目标区间：`60% ~ 80%`
-- 预警区：`82%` 开始收缩
-- 硬上限：`85%`
+- CPU 目标区间：`60% ~ 80%`
+- 内存目标区间：`60% ~ 80%`
+- 磁盘目标区间：`60% ~ 80%`
+- 预警区：各资源的 `hard-limit - 3%`
+- 硬上限：默认都是 `85%`
 
 也就是说，程序不是等到超过 `85%` 才处理，而是在 `85% - 3% = 82%` 左右就开始减速或回收。
 
@@ -99,15 +101,12 @@ CPU、内存、磁盘各自维护一套独立目标，不共用同一个目标�
 
 负责承载运行参数，包括：
 
-- `target-min`
-- `target-max`
-- `hard-limit`
-- `interval`
-- `fill-dir`
-- `cpu-enabled`
-- `mem-enabled`
-- `disk-enabled`
-- `clean-on-shutdown`
+- 全局控制间隔 `interval`
+- 填充目录 `fill-dir`
+- 停机清理开关 `clean-on-shutdown`
+- `cpu` 独立配置
+- `memory` 独立配置
+- `disk` 独立配置
 
 注意：
 
@@ -250,15 +249,24 @@ server:
   address: 127.0.0.1
 
 loader:
-  target-min: 0.60
-  target-max: 0.80
-  hard-limit: 0.85
   interval: 5000
   fill-dir: ./resource-loader-fill
-  cpu-enabled: true
-  mem-enabled: true
-  disk-enabled: true
   clean-on-shutdown: true
+  cpu:
+    enabled: true
+    target-min: 0.40
+    target-max: 0.70
+    hard-limit: 0.85
+  memory:
+    enabled: true
+    target-min: 0.60
+    target-max: 0.80
+    hard-limit: 0.85
+  disk:
+    enabled: true
+    target-min: 0.60
+    target-max: 0.80
+    hard-limit: 0.85
 ```
 
 说明：
@@ -266,6 +274,33 @@ loader:
 - `fill-dir` 在配置文件里是相对路径
 - 如果使用 `start.sh` 启动，脚本会把它固定为项目目录下的 `resource-loader-fill`
 - 因此实际运行目录稳定，不依赖当前 shell 所在路径
+
+### 6.1 参数中文说明
+
+| 参数 | 含义 | 示例 |
+|------|------|------|
+| `loader.interval` | 全局控制循环间隔，单位毫秒。数值越小，调节越频繁 | `5000` |
+| `loader.fill-dir` | 磁盘填充文件目录 | `./resource-loader-fill` |
+| `loader.clean-on-shutdown` | 进程停止时是否自动清理填充文件 | `true` |
+| `loader.cpu.enabled` | 是否启用 CPU 负载模块 | `true` |
+| `loader.cpu.target-min` | CPU 目标使用率下限 | `0.40` |
+| `loader.cpu.target-max` | CPU 目标使用率上限 | `0.70` |
+| `loader.cpu.hard-limit` | CPU 硬上限，达到后立即停止增长并强制收缩 | `0.85` |
+| `loader.memory.enabled` | 是否启用内存负载模块 | `true` |
+| `loader.memory.target-min` | 内存目标使用率下限 | `0.60` |
+| `loader.memory.target-max` | 内存目标使用率上限 | `0.80` |
+| `loader.memory.hard-limit` | 内存硬上限，达到后停止继续分配并开始回收 | `0.85` |
+| `loader.disk.enabled` | 是否启用磁盘负载模块 | `true` |
+| `loader.disk.target-min` | 磁盘目标使用率下限 | `0.60` |
+| `loader.disk.target-max` | 磁盘目标使用率上限 | `0.80` |
+| `loader.disk.hard-limit` | 磁盘硬上限，达到后停止写盘并开始删除最近的填充文件 | `0.85` |
+
+`hard-limit` 的核心含义：
+
+- 它是每类资源的“硬控制阈值”
+- 当前使用率一旦达到或超过这个值，系统就不再继续加压
+- 同时会触发更激进的收缩或回收逻辑，防止资源继续上涨
+- 例如 `0.85` 就表示 `85%`
 
 ## 7. 运行脚本说明
 
@@ -367,14 +402,26 @@ Content-Type: application/json
 ```bash
 curl -X POST http://127.0.0.1:9090/api/config \
   -H 'Content-Type: application/json' \
-  -d '{"targetMin":65,"targetMax":78,"hardLimit":85}'
+  -d '{
+    "intervalMs": 3000,
+    "cpu": {"targetMin":65,"targetMax":78,"hardLimit":85},
+    "memory": {"targetMin":55,"targetMax":70,"hardLimit":80},
+    "disk": {"targetMin":70,"targetMax":82,"hardLimit":86}
+  }'
 ```
 
 校验规则：
 
 ```text
 0 < min < max < hardLimit <= 90
+intervalMs >= 1000
 ```
+
+兼容说明：
+
+- 仍支持旧格式 `targetMin / targetMax / hardLimit`
+- 旧格式会同时应用到 CPU、内存、磁盘三类资源
+- 如果同时传旧格式和分资源配置，分资源配置优先
 
 ### 8.3 开关模块
 
